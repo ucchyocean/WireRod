@@ -1,20 +1,26 @@
 /*
- * @author     ucchy
- * @license    LGPLv3
- * @copyright  Copyright ucchy 2013
+ * @author ucchy
+ *
+ * @license LGPLv3
+ *
+ * @copyright Copyright ucchy 2013
  */
 package com.github.ucchyocean;
 
 import java.io.File;
 import java.util.ArrayList;
-import java.util.Iterator;
+import java.util.Objects;
+import java.util.Optional;
+
+import com.google.common.primitives.Ints;
+
+import lombok.val;
 
 import org.bukkit.Bukkit;
 import org.bukkit.ChatColor;
 import org.bukkit.Effect;
 import org.bukkit.Location;
 import org.bukkit.Material;
-import org.bukkit.block.Block;
 import org.bukkit.command.Command;
 import org.bukkit.command.CommandSender;
 import org.bukkit.enchantments.Enchantment;
@@ -32,16 +38,14 @@ import org.bukkit.event.entity.EntityDamageEvent.DamageCause;
 import org.bukkit.event.player.PlayerFishEvent;
 import org.bukkit.event.player.PlayerFishEvent.State;
 import org.bukkit.inventory.ItemStack;
-import org.bukkit.inventory.Recipe;
 import org.bukkit.inventory.ShapedRecipe;
-import org.bukkit.inventory.meta.ItemMeta;
 import org.bukkit.metadata.FixedMetadataValue;
 import org.bukkit.plugin.java.JavaPlugin;
 import org.bukkit.util.BlockIterator;
-import org.bukkit.util.Vector;
 
 /**
  * ワイヤロッドプラグイン
+ *
  * @author ucchy
  */
 @SuppressWarnings("deprecation")
@@ -58,210 +62,234 @@ public class WireRod extends JavaPlugin implements Listener {
 
     private ItemStack item;
     private WireRodConfig config;
-    private ShapedRecipe recipe;
+    private Optional<ShapedRecipe> recipe;
 
     /**
      * プラグインが有効になったときに呼び出されるメソッド
+     *
      * @see org.bukkit.plugin.java.JavaPlugin#onEnable()
      */
-    public void onEnable(){
-
+    public void onEnable() {
         instance = this;
-
-        config = new WireRodConfig(this);
+        config   = new WireRodConfig(this);
 
         getServer().getPluginManager().registerEvents(this, this);
 
         item = new ItemStack(Material.FISHING_ROD, 1);
-        ItemMeta wirerodMeta = item.getItemMeta();
-        wirerodMeta.setDisplayName(DISPLAY_NAME);
-        item.setItemMeta(wirerodMeta);
+        val meta = item.getItemMeta();
 
-        if ( config.isEnableCraft() ) {
+        meta.setDisplayName(DISPLAY_NAME);
+
+        item.setItemMeta(meta);
+
+        if (config.isEnableCraft()) {
             makeRecipe();
         }
     }
 
     /**
-     * レシピを登録する
-     */
-    private void makeRecipe() {
-
-        recipe = new ShapedRecipe(getWirerod(config.getDefaultLevel()));
-        recipe.shape("  I", " IS", "I S");
-        recipe.setIngredient('I', Material.IRON_INGOT);
-        recipe.setIngredient('S', Material.STRING);
-        getServer().addRecipe(recipe);
-    }
-
-    private void removeRecipe() {
-
-        Iterator<Recipe> it = getServer().recipeIterator();
-        while ( it.hasNext() ) {
-            Recipe recipe = it.next();
-            ItemStack result = recipe.getResult();
-            if ( !result.hasItemMeta() ||
-                    !result.getItemMeta().hasDisplayName() ||
-                    !result.getItemMeta().getDisplayName().equals(DISPLAY_NAME) ) {
-                continue;
-            }
-            it.remove();
-        }
-
-        this.recipe = null;
-    }
-
-    /**
      * コマンドが実行されたときに呼び出されるメソッド
-     * @see org.bukkit.plugin.java.JavaPlugin#onCommand(org.bukkit.command.CommandSender, org.bukkit.command.Command, java.lang.String, java.lang.String[])
+     *
+     * @see org.bukkit.plugin.java.JavaPlugin#onCommand(org.bukkit.command.CommandSender,
+     *      org.bukkit.command.Command, java.lang.String, java.lang.String[])
      */
     @Override
-    public boolean onCommand(CommandSender sender, Command command,
-            String label, String[] args) {
-
-        if ( args.length <= 0 ) {
+    public boolean onCommand(CommandSender sender, Command command, String label, String[] args) {
+        if (args.length <= 0) {
             return false;
         }
 
+        // wr reload
         if (args[0].equalsIgnoreCase("reload")) {
-
             if (!sender.hasPermission("wirerod.reload")) {
-                sender.sendMessage(ChatColor.RED
-                        + "You don't have permission \"wirerod.reload\".");
+                sender.sendMessage(ChatColor.RED + "You don't have permission \"wirerod.reload\".");
                 return true;
             }
 
-            // コンフィグ再読込
+            // reload config
             config.reloadConfig();
 
-            if ( recipe == null && config.isEnableCraft() ) {
-                makeRecipe();
-            } else if ( recipe != null && !config.isEnableCraft() ) {
-                removeRecipe();
+            // NOTE: もうちょっとマシな書き方ない?
+            if (Objects.nonNull(recipe)) {
+                if (config.isEnableCraft()) {
+                    makeRecipe();
+                } else {
+                    removeRecipe();
+                }
             }
 
             sender.sendMessage(ChatColor.GREEN + "WireRod configuration was reloaded!");
 
             return true;
 
-        } else if (args[0].equalsIgnoreCase("get")) {
+        }
 
-            if ( !(sender instanceof Player) ) {
+        // wr get
+        if (args[0].equalsIgnoreCase("get")) {
+            if (!(sender instanceof Player)) {
                 sender.sendMessage(ChatColor.RED + "This command can only use in game.");
                 return true;
             }
 
             if (!sender.hasPermission("wirerod.get")) {
-                sender.sendMessage(ChatColor.RED
-                        + "You don't have permission \"wirerod.get\".");
+                sender.sendMessage(ChatColor.RED + "You don't have permission \"wirerod.get\".");
                 return true;
             }
 
-            Player player = (Player)sender;
+            val player = (Player) sender;
 
-            int level = config.getDefaultLevel();
-            if ( args.length >= 2 && args[1].matches("^[0-9]+$") ) {
-                level = Integer.parseInt(args[1]);
-            }
+            val rawLevel = args.length >= 2 ? args[1] : "";
+            val level = Optional.of(Ints.tryParse(rawLevel));
 
-            giveWirerod(player, level);
+            giveWirerod(player, level.orElse(config.getDefaultLevel()));
 
             return true;
+        }
 
-        } else if ( args.length >= 2 && args[0].equalsIgnoreCase("give") ) {
-
+        // wr give
+        if (args[0].equalsIgnoreCase("give") && args.length >= 2) {
             if (!sender.hasPermission("wirerod.give")) {
-                sender.sendMessage(ChatColor.RED
-                        + "You don't have permission \"wirerod.give\".");
+                sender.sendMessage(ChatColor.RED + "You don't have permission \"wirerod.give\".");
                 return true;
             }
 
-            Player player = getPlayer(args[1]);
-            if ( player == null ) {
+            val player = getPlayer(args[1]);
+
+            if (player.isPresent()) {
                 sender.sendMessage(ChatColor.RED + "Player " + args[1] + " was not found.");
                 return true;
             }
 
-            int level = config.getDefaultLevel();
-            if ( args.length >= 3 && args[2].matches("^[0-9]+$") ) {
-                level = Integer.parseInt(args[2]);
-            }
+            val rawLevel = args.length >= 3 ? args[2] : "";
+            val level = Optional.of(Ints.tryParse(rawLevel));
 
-            giveWirerod(player, level);
+            giveWirerod(player.get(), level.orElse(config.getDefaultLevel()));
 
             return true;
         }
 
+        // otherwise
         return false;
     }
 
     /**
+     * レシピを登録する
+     */
+    private void makeRecipe() {
+        recipe = Optional.of(
+            new ShapedRecipe(getWirerod(config.getDefaultLevel()))
+        );
+
+        val register = recipe.get();
+
+        register.shape("  I", " IS", "I S");
+        register.setIngredient('I', Material.IRON_INGOT);
+        register.setIngredient('S', Material.STRING);
+
+        getServer().addRecipe(register);
+    }
+
+    private void removeRecipe() {
+        val it = getServer().recipeIterator();
+
+        while (it.hasNext()) {
+            val recipe = it.next().getResult();
+            val meta = recipe.getItemMeta();
+
+            if (!recipe.hasItemMeta() ||
+                !meta.hasDisplayName() ||
+                !meta.getDisplayName().equals(DISPLAY_NAME)
+            ) {
+                continue;
+            }
+
+            it.remove();
+        }
+
+        recipe = Optional.empty();
+    }
+
+    /**
      * 指定したプレイヤーに、指定したレベルのWirerodを取得する
+     *
      * @param level レベル
      */
     private ItemStack getWirerod(int level) {
+        val wirerod = this.item.clone();
 
-        ItemStack rod = this.item.clone();
-
-        if ( level < 1 ) {
+        if (level < 1) {
             level = 1;
-        } else if ( level > MAX_LEVEL ) {
+        }
+
+        if (level > MAX_LEVEL) {
             level = MAX_LEVEL;
         }
 
-        rod.addUnsafeEnchantment(Enchantment.OXYGEN, level);
+        wirerod.addUnsafeEnchantment(Enchantment.OXYGEN, level);
 
-        return rod;
+        return wirerod;
     }
 
     /**
      * 指定したプレイヤーに、指定したレベルのWirerodを与える
+     *
      * @param player プレイヤー
-     * @param level レベル
+     * @param level  レベル
      */
     private void giveWirerod(Player player, int level) {
+        val wirerod = getWirerod(level);
+        val handItem = Optional.of(player.getItemInHand());
 
-        ItemStack rod = getWirerod(level);
-        ItemStack temp = player.getItemInHand();
-        player.setItemInHand(rod);
-        if ( temp != null ) {
-            player.getInventory().addItem(temp);
-        }
+        player.setItemInHand(wirerod);
+
+        handItem.ifPresent(item -> {
+            player.getInventory().addItem(item);
+        });
     }
 
     /**
      * Wirerodの針を投げたり、針がかかったときに呼び出されるメソッド
+     *
      * @param event
      */
     @EventHandler
     public void onHook(PlayerFishEvent event) {
+        val player = event.getPlayer();
+        val hook   = event.getHook();
 
-        final Player player = event.getPlayer();
-        final FishHook hook = event.getHook();
+        if (!player.hasPermission("wirerod.action")) {
+            return;
+        }
 
-        // パーミッションが無いなら何もしない
-        if ( !player.hasPermission("wirerod.action") ) return;
+        val handItem = Optional.of(player.getItemInHand());
 
-        // 手に持っているアイテムがWireRodでないなら何もしない
-        ItemStack rod = player.getItemInHand();
-        if ( rod == null ||
-                rod.getType() == Material.AIR ||
-                !rod.getItemMeta().hasDisplayName() ||
-                !rod.getItemMeta().getDisplayName().equals(DISPLAY_NAME) ) {
+        // Checks if the player has a item
+        if (!handItem.isPresent()) {
+            return;
+        }
+
+        val wirerod  = handItem.get();
+        val metaData = wirerod.getItemMeta();
+
+        // Checks if the item is wirerod
+        if (wirerod.getType() == Material.AIR ||
+            !metaData.hasDisplayName() ||
+            !metaData.getDisplayName().equals(DISPLAY_NAME)) {
             return;
         }
 
         // 水中呼吸エンチャントがついていないなら何もしない
-        if ( !rod.containsEnchantment(Enchantment.OXYGEN) ) {
+        if (!wirerod.containsEnchantment(Enchantment.OXYGEN)) {
             return;
         }
 
-        if ( event.getState() == State.FISHING ) {
-            // 針を投げるときの処理
+        val state = event.getState();
 
+        if (state == State.FISHING) {
             // 向いている方向のブロックを取得し、その中にフックをワープさせる
-            Location target = hookTargetBlockOrLivingEntity(player, hook, config.getWireRange());
-            if ( target == null ) {
+            val target = hookTargetBlockOrLivingEntity(player, hook, config.getWireRange());
+
+            if (target == null) {
                 player.sendMessage(ChatColor.RED + "too far!!");
                 event.setCancelled(true);
                 return;
@@ -273,41 +301,47 @@ public class WireRod extends JavaPlugin implements Listener {
             // 刺さった場所にエフェクトを発生させる
             hook.getWorld().playEffect(hook.getLocation(), Effect.STEP_SOUND, 8);
 
-        } else if ( event.getState() == State.CAUGHT_ENTITY ||
-                event.getState() == State.IN_GROUND ||
-                event.getState() == State.FAILED_ATTEMPT ) {
+            return;
+        }
+
+        if (
+            state == State.CAUGHT_ENTITY ||
+            state == State.IN_GROUND ||
+            state == State.FAILED_ATTEMPT
+        ) {
             // 針をひっぱるときの処理
 
             // メタデータが入っていないなら無視する
-            if ( !hook.hasMetadata(NAME) ) {
+            if (!hook.hasMetadata(NAME)) {
                 return;
             }
 
             // ひっかかっているのは自分なら、2ダメージ(1ハート)を与える
-            if ( event.getCaught() != null &&
-                    event.getCaught().equals(player) ) {
+            val caughtEntity = Optional.of(event.getCaught());
+            if (caughtEntity.isPresent() && caughtEntity.get().equals(player)) {
                 player.damage(2F, player);
+
                 return;
             }
 
-            Location eLoc = player.getEyeLocation();
+            val eLoc = player.getEyeLocation();
 
             // ロッドと、そのレベルを取得
-            int level = config.getDefaultLevel();
-            if ( rod.containsEnchantment(Enchantment.OXYGEN) ) {
-                level = rod.getEnchantmentLevel(Enchantment.OXYGEN);
-            }
+            val level = wirerod.containsEnchantment(Enchantment.OXYGEN) ?
+                        wirerod.getEnchantmentLevel(Enchantment.OXYGEN) :
+                        config.getDefaultLevel();
 
             // 針との距離と方向を調べる
-            Location hookLoc = hook.getLocation();
-            Location baseLoc = player.getLocation();
-            Vector vector = hook.getLocation().subtract(baseLoc).toVector().normalize();
+            val baseLoc = player.getLocation();
+            val hookLoc = hook.getLocation();
+            val vector  = hook.getLocation().subtract(baseLoc).toVector().normalize();
 
             // 針との距離で、飛び出す力を算出する
-            double bonus = (hookLoc.distance(baseLoc) / 30.0
-                    * config.getDistanceBonusRatio()) + 1.0;
-            double power = level * bonus / 2;
-            if ( power > 10.0 ) {
+            val bonusRatio = config.getDistanceBonusRatio();
+            val hookDistance = hookLoc.distance(baseLoc);
+            Double power = level * ((hookDistance / 30.0 * bonusRatio + 1.0)) / 2;
+
+            if (power > 10.0) {
                 power = 10.0;
             }
 
@@ -315,7 +349,7 @@ public class WireRod extends JavaPlugin implements Listener {
             player.setVelocity(vector.multiply(power));
 
             // 落下ダメージ保護を加える
-            if ( config.isProtectFallDamage() ) {
+            if (config.isProtectFallDamage()) {
                 player.setMetadata(PROTECT_FALL_META_NAME, new FixedMetadataValue(this, true));
             }
 
@@ -326,17 +360,96 @@ public class WireRod extends JavaPlugin implements Listener {
     }
 
     /**
+     * プレイヤーが向いている方向にあるブロックまたはLivingEntityを取得し、 釣り針をそこに移動する。
+     *
+     * @param player プレイヤー
+     * @param hook   釣り針
+     * @param size   取得する最大距離、140以上を指定しないこと
+     * @return プレイヤーが向いている方向にあるブロックまたはLivingEntityのLocation、 取得できない場合はnullがかえされる
+     */
+    private static Location hookTargetBlockOrLivingEntity(Player player, FishHook hook, int range) {
+        // ターゲット先周辺のエンティティを取得する
+        val center = player.getLocation().clone();
+        val halfrange = (double) range / 2.0;
+
+        center.add(center.getDirection().multiply(halfrange));
+
+        val orb = center.getWorld().spawnEntity(center, EntityType.EXPERIENCE_ORB);
+
+        // FIXME: Stream.map() を使えばより賢く書けるはず 今は Stream.forEach()
+        val targets = new ArrayList<Entity>();
+        orb.getNearbyEntities(halfrange, range, halfrange).stream().forEach(entity -> {
+            if (entity instanceof LivingEntity && !player.equals(entity)) {
+                targets.add(entity);
+                return;
+            }
+
+            if (entity instanceof ComplexLivingEntity) {
+                ((ComplexLivingEntity) entity).getParts().stream().forEach(part -> {
+                    targets.add(part);
+                });
+
+                return;
+            }
+        });
+
+        orb.remove();
+
+        // 視線の先にあるブロックを取得する
+        val it = new BlockIterator(player, range);
+
+        while (it.hasNext()) {
+            val block = it.next();
+
+            if (block.getType() != Material.AIR) {
+                // ブロックが見つかった、針を中にワープさせる
+                val location = block.getLocation();
+                location.add(0.5, 0.5, 0.5);
+                hook.teleport(location);
+
+                return location;
+            }
+
+            // 位置が一致するLivingEntityがないか探す
+            for (val entity : targets) {
+                val location = entity.getLocation();
+
+                if (block.getLocation().distanceSquared(entity.getLocation()) <= 4.0) {
+                    // LivingEntityが見つかった、針を載せる
+                    hook.teleport(location);
+                    entity.setPassenger(hook);
+
+                    if (entity instanceof LivingEntity) {
+                        ((LivingEntity) entity).damage(0F, player);
+                    }
+
+                    if (entity instanceof ComplexEntityPart) {
+                        ((ComplexEntityPart) entity).getParent().damage(0F, player);
+                    }
+
+                    return location;
+                }
+            }
+        }
+
+        // FIXME: Nullable
+        return null;
+    }
+
+    /**
      * エンティティがダメージを受けたときのイベント
+     *
      * @param event
      */
     @EventHandler
     public void onDamage(EntityDamageEvent event) {
-
         // プレイヤーの被ダメージイベントで、落下ダメージで、
         // ダメージ保護用のメタデータを持っているなら、ダメージから保護する
-        if ( event.getEntity() instanceof Player &&
-                event.getCause() == DamageCause.FALL &&
-                event.getEntity().hasMetadata(PROTECT_FALL_META_NAME) ) {
+        if (
+            event.getEntity() instanceof Player &&
+            event.getCause() == DamageCause.FALL &&
+            event.getEntity().hasMetadata(PROTECT_FALL_META_NAME)
+        ) {
 
             event.setCancelled(true);
             event.getEntity().removeMetadata(PROTECT_FALL_META_NAME, this);
@@ -344,132 +457,18 @@ public class WireRod extends JavaPlugin implements Listener {
     }
 
     /**
-     * プレイヤーが向いている方向にあるブロックまたはLivingEntityを取得し、
-     * 釣り針をそこに移動する。
-     * @param player プレイヤー
-     * @param hook 釣り針
-     * @param size 取得する最大距離、140以上を指定しないこと
-     * @return プレイヤーが向いている方向にあるブロックまたはLivingEntityのLocation、
-     * 取得できない場合はnullがかえされる
-     */
-    private static Location hookTargetBlockOrLivingEntity(Player player, FishHook hook, int range) {
-
-        // ターゲット先周辺のエンティティを取得する
-        Location center = player.getLocation().clone();
-        double halfrange = (double)range / 2.0;
-        center.add(center.getDirection().multiply(halfrange));
-        Entity orb = center.getWorld().spawnEntity(center, EntityType.EXPERIENCE_ORB);
-        ArrayList<Entity> targets = new ArrayList<Entity>();
-        for ( Entity e : orb.getNearbyEntities(halfrange, halfrange, halfrange) ) {
-            if ( e instanceof LivingEntity && !player.equals(e) ) {
-                targets.add(e);
-            } else if ( e instanceof ComplexLivingEntity ) {
-                for ( ComplexEntityPart part : ((ComplexLivingEntity)e).getParts() ) {
-                    targets.add(part);
-                }
-            }
-        }
-        orb.remove();
-
-        // 視線の先にあるブロックを取得する
-        BlockIterator it = new BlockIterator(player, range);
-
-        while ( it.hasNext() ) {
-            Block block = it.next();
-
-            if ( block.getType() != Material.AIR ) {
-                // ブロックが見つかった、針を中にワープさせる
-                Location location = block.getLocation();
-                location.add(0.5, 0.5, 0.5);
-                hook.teleport(location);
-                return location;
-
-            } else {
-                // 位置が一致するLivingEntityがないか探す
-                for ( Entity e : targets ) {
-                    Location location = e.getLocation();
-                    if ( block.getLocation().distanceSquared(e.getLocation()) <= 4.0 ) {
-                        // LivingEntityが見つかった、針を載せる
-                        hook.teleport(location);
-                        e.setPassenger(hook);
-                        if ( e instanceof LivingEntity ) {
-                            ((LivingEntity)e).damage(0F, player);
-                        } else if ( e instanceof ComplexEntityPart ) {
-                            ((ComplexEntityPart)e).getParent().damage(0F, player);
-                        }
-                        return location;
-                    }
-                }
-            }
-        }
-        return null;
-    }
-
-    /**
-     * 指定されたバージョンが、基準より新しいバージョンかどうかを確認する<br>
-     * 完全一致した場合もtrueになることに注意。
-     * @param version 確認するバージョン
-     * @param border 基準のバージョン
-     * @return 基準より確認対象の方が新しいバージョンかどうか
-     */
-    private boolean isUpperVersion(String version, String border) {
-
-        int hyphen = version.indexOf("-");
-        if ( hyphen > 0 ) {
-            version = version.substring(0, hyphen);
-        }
-
-        String[] versionArray = version.split("\\.");
-        int[] versionNumbers = new int[versionArray.length];
-        for ( int i=0; i<versionArray.length; i++ ) {
-            if ( !versionArray[i].matches("[0-9]+") )
-                return false;
-            versionNumbers[i] = Integer.parseInt(versionArray[i]);
-        }
-
-        String[] borderArray = border.split("\\.");
-        int[] borderNumbers = new int[borderArray.length];
-        for ( int i=0; i<borderArray.length; i++ ) {
-            if ( !borderArray[i].matches("[0-9]+") )
-                return false;
-            borderNumbers[i] = Integer.parseInt(borderArray[i]);
-        }
-
-        int index = 0;
-        while ( (versionNumbers.length > index) && (borderNumbers.length > index) ) {
-            if ( versionNumbers[index] > borderNumbers[index] ) {
-                return true;
-            } else if ( versionNumbers[index] < borderNumbers[index] ) {
-                return false;
-            }
-            index++;
-        }
-        if ( borderNumbers.length == index ) {
-            return true;
-        } else {
-            return false;
-        }
-    }
-
-    /**
-     * プレイヤーのインベントリを更新する
-     * @param player
-     */
-    public static void updateInventory(Player player) {
-        player.updateInventory();
-    }
-
-    /**
      * 指定した名前のプレイヤーを取得する
+     *
      * @param name プレイヤー名
      * @return プレイヤー
      */
-    public static Player getPlayer(String name) {
-        return Bukkit.getPlayerExact(name);
+    public static Optional<Player> getPlayer(String name) {
+        return Optional.of(Bukkit.getPlayerExact(name));
     }
 
     /**
      * このプラグインのjarファイルを返す
+     *
      * @return
      */
     protected File getJarFile() {

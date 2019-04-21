@@ -46,7 +46,7 @@ public class WireRodConfig {
     /**
      * コンフィグを読み込む
      */
-    protected void reloadConfig() {
+    public void reloadConfig() {
 
         if ( !parent.getDataFolder().exists() ) {
             parent.getDataFolder().mkdirs();
