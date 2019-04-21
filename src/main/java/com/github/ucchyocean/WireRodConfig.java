@@ -113,6 +113,7 @@ public class WireRodConfig {
                 fos.flush();
                 fos.close();
                 is.close();
+                jar.close();
 
             } else {
                 reader = new BufferedReader(new InputStreamReader(is, "UTF-8"));

@@ -22,7 +22,7 @@ import org.bukkit.entity.ComplexEntityPart;
 import org.bukkit.entity.ComplexLivingEntity;
 import org.bukkit.entity.Entity;
 import org.bukkit.entity.EntityType;
-import org.bukkit.entity.Fish;
+import org.bukkit.entity.FishHook;
 import org.bukkit.entity.LivingEntity;
 import org.bukkit.entity.Player;
 import org.bukkit.event.EventHandler;
@@ -36,7 +36,6 @@ import org.bukkit.inventory.Recipe;
 import org.bukkit.inventory.ShapedRecipe;
 import org.bukkit.inventory.meta.ItemMeta;
 import org.bukkit.metadata.FixedMetadataValue;
-import org.bukkit.plugin.Plugin;
 import org.bukkit.plugin.java.JavaPlugin;
 import org.bukkit.util.BlockIterator;
 import org.bukkit.util.Vector;
@@ -80,22 +79,6 @@ public class WireRod extends JavaPlugin implements Listener {
 
         if ( config.isEnableCraft() ) {
             makeRecipe();
-        }
-
-        // ColorTeaming のロード
-        Plugin colorteaming = null;
-        if ( getServer().getPluginManager().isPluginEnabled("ColorTeaming") ) {
-            colorteaming = getServer().getPluginManager().getPlugin("ColorTeaming");
-            String ctversion = colorteaming.getDescription().getVersion();
-            if ( isUpperVersion(ctversion, "2.2.5") ) {
-                getLogger().info("ColorTeaming was loaded. "
-                        + getDescription().getName() + " is in cooperation with ColorTeaming.");
-                ColorTeamingBridge bridge = new ColorTeamingBridge(colorteaming);
-                bridge.registerItem(item, NAME, DISPLAY_NAME);
-            } else {
-                getLogger().warning("ColorTeaming was too old. The cooperation feature will be disabled.");
-                getLogger().warning("NOTE: Please use ColorTeaming v2.2.5 or later version.");
-            }
         }
     }
 
@@ -254,7 +237,7 @@ public class WireRod extends JavaPlugin implements Listener {
     public void onHook(PlayerFishEvent event) {
 
         final Player player = event.getPlayer();
-        final Fish hook = event.getHook();
+        final FishHook hook = event.getHook();
 
         // パーミッションが無いなら何もしない
         if ( !player.hasPermission("wirerod.action") ) return;
@@ -369,7 +352,7 @@ public class WireRod extends JavaPlugin implements Listener {
      * @return プレイヤーが向いている方向にあるブロックまたはLivingEntityのLocation、
      * 取得できない場合はnullがかえされる
      */
-    private static Location hookTargetBlockOrLivingEntity(Player player, Fish hook, int range) {
+    private static Location hookTargetBlockOrLivingEntity(Player player, FishHook hook, int range) {
 
         // ターゲット先周辺のエンティティを取得する
         Location center = player.getLocation().clone();
