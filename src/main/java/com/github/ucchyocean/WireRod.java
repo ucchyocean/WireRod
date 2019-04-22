@@ -185,7 +185,7 @@ public class WireRod extends JavaPlugin implements Listener {
 
             val player = getPlayer(args[1]);
 
-            if (player.isPresent()) {
+            if (!player.isPresent()) {
                 sender.sendMessage(ChatColor.RED + "Player " + args[1] + " was not found.");
                 return true;
             }
