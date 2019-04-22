@@ -1,263 +1,74 @@
 /*
- * @author     ucchy
- * @license    LGPLv3
- * @copyright  Copyright ucchy 2014
+ * @author ucchy
+ *
+ * @license LGPLv3
+ *
+ * @copyright Copyright ucchy 2014
  */
 package com.github.ucchyocean;
 
-import java.io.BufferedReader;
-import java.io.BufferedWriter;
-import java.io.File;
-import java.io.FileNotFoundException;
-import java.io.FileOutputStream;
-import java.io.IOException;
-import java.io.InputStream;
-import java.io.InputStreamReader;
-import java.io.OutputStreamWriter;
-import java.util.jar.JarFile;
-import java.util.zip.ZipEntry;
-
-import org.bukkit.Bukkit;
-import org.bukkit.configuration.file.FileConfiguration;
+import java.nio.file.Files;
+import java.nio.file.Paths;
+import lombok.Getter;
+import lombok.val;
 
 /**
  * WireRodのコンフィグクラス
+ *
  * @author ucchy
  */
-public class WireRodConfig {
+class WireRodConfig {
+    private WireRod plugin;
 
-    private WireRod parent;
-
+    @Getter
     private int defaultLevel;
+
+    @Getter
     private int wireRange;
+
+    @Getter
     private double distanceBonusRatio;
+
+    @Getter
     private boolean protectFallDamage;
+
+    @Getter
     private boolean enableCraft;
 
-    /**
-     * コンストラクタ
-     * @param parent
-     */
-    public WireRodConfig(WireRod parent) {
-        this.parent = parent;
+    // Default values
+    private static final int DEFAULT_LEVEL = 4;
+    private static final int DEFAULT_RANGE = 30;
+    private static final double DEFAULT_RATIO = 1.0;
+    private static final boolean DEFAULT_FALL_DAMAGE = true;
+    private static final boolean DEFAULT_CRAFTABLE = true;
+
+    WireRodConfig(WireRod parent) {
+        this.plugin = parent;
         reloadConfig();
     }
 
-    /**
-     * コンフィグを読み込む
-     */
-    public void reloadConfig() {
-
-        if ( !parent.getDataFolder().exists() ) {
-            parent.getDataFolder().mkdirs();
+    void reloadConfig() {
+        if (!Files.exists(Paths.get(plugin.getDataFolder().getPath()))) {
+            plugin.saveDefaultConfig();
+        } else {
+            plugin.reloadConfig();
         }
 
-        File file = new File(parent.getDataFolder(), "config.yml");
-        if ( !file.exists() ) {
-            copyFileFromJar(
-                    parent.getJarFile(), file, "config_ja.yml", false);
-        }
+        val config = plugin.getConfig();
 
-        parent.reloadConfig();
-        FileConfiguration conf = parent.getConfig();
+        defaultLevel = config.getInt("defaultLevel", DEFAULT_LEVEL);
 
-        defaultLevel = conf.getInt("defaultLevel", 4);
-        if ( defaultLevel < 1 ) {
+        if (defaultLevel < 1) {
             defaultLevel = 1;
-        } else if ( defaultLevel > WireRod.MAX_LEVEL ) {
+        }
+
+        if (defaultLevel > WireRod.MAX_LEVEL) {
             defaultLevel = WireRod.MAX_LEVEL;
         }
 
-        wireRange = conf.getInt("wireRange", 30);
-
-        distanceBonusRatio = conf.getDouble("distanceBonusRatio", 1.0);
-
-        protectFallDamage = conf.getBoolean("protectFallDamage", true);
-
-        enableCraft = conf.getBoolean("enableCraft", true);
-    }
-
-    /**
-     * jarファイルの中に格納されているファイルを、jarファイルの外にコピーするメソッド
-     * @param jarFile jarファイル
-     * @param targetFile コピー先
-     * @param sourceFilePath コピー元
-     * @param isBinary バイナリファイルかどうか
-     */
-    private static void copyFileFromJar(
-            File jarFile, File targetFile, String sourceFilePath, boolean isBinary) {
-
-        InputStream is = null;
-        FileOutputStream fos = null;
-        BufferedReader reader = null;
-        BufferedWriter writer = null;
-
-        File parent = targetFile.getParentFile();
-        if ( !parent.exists() ) {
-            parent.mkdirs();
-        }
-
-        try {
-            JarFile jar = new JarFile(jarFile);
-            ZipEntry zipEntry = jar.getEntry(sourceFilePath);
-            is = jar.getInputStream(zipEntry);
-
-            fos = new FileOutputStream(targetFile);
-
-            if ( isBinary ) {
-                byte[] buf = new byte[8192];
-                int len;
-                while ( (len = is.read(buf)) != -1 ) {
-                    fos.write(buf, 0, len);
-                }
-                fos.flush();
-                fos.close();
-                is.close();
-                jar.close();
-
-            } else {
-                reader = new BufferedReader(new InputStreamReader(is, "UTF-8"));
-
-                // CB190以降は、書き出すファイルエンコードにUTF-8を強制する。
-                if ( isCB19orLater() ) {
-                    writer = new BufferedWriter(new OutputStreamWriter(fos, "UTF-8"));
-                } else {
-                    writer = new BufferedWriter(new OutputStreamWriter(fos));
-                }
-
-                String line;
-                while ((line = reader.readLine()) != null) {
-                    writer.write(line);
-                    writer.newLine();
-                }
-
-            }
-
-        } catch (FileNotFoundException e) {
-            e.printStackTrace();
-        } catch (IOException e) {
-            e.printStackTrace();
-        } finally {
-            if ( writer != null ) {
-                try {
-                    writer.flush();
-                    writer.close();
-                } catch (IOException e) {
-                    // do nothing.
-                }
-            }
-            if ( reader != null ) {
-                try {
-                    reader.close();
-                } catch (IOException e) {
-                    // do nothing.
-                }
-            }
-            if ( fos != null ) {
-                try {
-                    fos.flush();
-                    fos.close();
-                } catch (IOException e) {
-                    // do nothing.
-                }
-            }
-            if ( is != null ) {
-                try {
-                    is.close();
-                } catch (IOException e) {
-                    // do nothing.
-                }
-            }
-        }
-    }
-
-    /**
-     * @return defaultLevel
-     */
-    public int getDefaultLevel() {
-        return defaultLevel;
-    }
-
-    /**
-     * @return wireRange
-     */
-    public int getWireRange() {
-        return wireRange;
-    }
-
-    /**
-     * @return distanceBonusRatio
-     */
-    public double getDistanceBonusRatio() {
-        return distanceBonusRatio;
-    }
-
-    /**
-     * @return protectFallDamage
-     */
-    public boolean isProtectFallDamage() {
-        return protectFallDamage;
-    }
-
-    /**
-     * @return enableCraft
-     */
-    public boolean isEnableCraft() {
-        return enableCraft;
-    }
-
-    /**
-     * 現在動作中のCraftBukkitが、v1.9 以上かどうかを確認する
-     * @return v1.9以上ならtrue、そうでないならfalse
-     */
-    public static boolean isCB19orLater() {
-        return isUpperVersion(Bukkit.getBukkitVersion(), "1.9");
-    }
-
-    /**
-     * 指定されたバージョンが、基準より新しいバージョンかどうかを確認する
-     * @param version 確認するバージョン
-     * @param border 基準のバージョン
-     * @return 基準より確認対象の方が新しいバージョンかどうか<br/>
-     * ただし、無効なバージョン番号（数値でないなど）が指定された場合はfalseに、
-     * 2つのバージョンが完全一致した場合はtrueになる。
-     */
-    private static boolean isUpperVersion(String version, String border) {
-
-        int hyphen = version.indexOf("-");
-        if ( hyphen > 0 ) {
-            version = version.substring(0, hyphen);
-        }
-
-        String[] versionArray = version.split("\\.");
-        int[] versionNumbers = new int[versionArray.length];
-        for ( int i=0; i<versionArray.length; i++ ) {
-            if ( !versionArray[i].matches("[0-9]+") )
-                return false;
-            versionNumbers[i] = Integer.parseInt(versionArray[i]);
-        }
-
-        String[] borderArray = border.split("\\.");
-        int[] borderNumbers = new int[borderArray.length];
-        for ( int i=0; i<borderArray.length; i++ ) {
-            if ( !borderArray[i].matches("[0-9]+") )
-                return false;
-            borderNumbers[i] = Integer.parseInt(borderArray[i]);
-        }
-
-        int index = 0;
-        while ( (versionNumbers.length > index) && (borderNumbers.length > index) ) {
-            if ( versionNumbers[index] > borderNumbers[index] ) {
-                return true;
-            } else if ( versionNumbers[index] < borderNumbers[index] ) {
-                return false;
-            }
-            index++;
-        }
-        if ( borderNumbers.length == index ) {
-            return true;
-        } else {
-            return false;
-        }
+        wireRange = config.getInt("wireRange", DEFAULT_RANGE);
+        distanceBonusRatio = config.getDouble("distanceBonusRatio", DEFAULT_RATIO);
+        protectFallDamage = config.getBoolean("protectFallDamage", DEFAULT_FALL_DAMAGE);
+        enableCraft = config.getBoolean("enableCraft", DEFAULT_CRAFTABLE);
     }
 }

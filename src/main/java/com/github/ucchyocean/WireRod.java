@@ -21,6 +21,7 @@ import org.bukkit.ChatColor;
 import org.bukkit.Effect;
 import org.bukkit.Location;
 import org.bukkit.Material;
+import org.bukkit.NamespacedKey;
 import org.bukkit.command.Command;
 import org.bukkit.command.CommandSender;
 import org.bukkit.enchantments.Enchantment;
@@ -50,15 +51,14 @@ import org.bukkit.util.BlockIterator;
  */
 @SuppressWarnings("deprecation")
 public class WireRod extends JavaPlugin implements Listener {
-
     private static final String NAME = "wirerod";
     private static final String DISPLAY_NAME = NAME;
 
     private static final String PROTECT_FALL_META_NAME = "wirerodfallprotect";
 
-    protected static final int MAX_LEVEL = 20;
+    static final int MAX_LEVEL = 20;
 
-    protected static WireRod instance;
+    private static WireRod instance;
 
     private ItemStack item;
     private WireRodConfig config;
@@ -139,7 +139,7 @@ public class WireRod extends JavaPlugin implements Listener {
             val player = (Player) sender;
 
             val rawLevel = args.length >= 2 ? args[1] : "";
-            val level = Optional.of(Ints.tryParse(rawLevel));
+            val level = Optional.ofNullable(Ints.tryParse(rawLevel));
 
             giveWirerod(player, level.orElse(config.getDefaultLevel()));
 
@@ -161,7 +161,7 @@ public class WireRod extends JavaPlugin implements Listener {
             }
 
             val rawLevel = args.length >= 3 ? args[2] : "";
-            val level = Optional.of(Ints.tryParse(rawLevel));
+            val level = Optional.ofNullable(Ints.tryParse(rawLevel));
 
             giveWirerod(player.get(), level.orElse(config.getDefaultLevel()));
 
@@ -176,8 +176,10 @@ public class WireRod extends JavaPlugin implements Listener {
      * レシピを登録する
      */
     private void makeRecipe() {
+        val key = new NamespacedKey(this, DISPLAY_NAME);
+
         recipe = Optional.of(
-            new ShapedRecipe(getWirerod(config.getDefaultLevel()))
+            new ShapedRecipe(key, getWirerod(config.getDefaultLevel()))
         );
 
         val register = recipe.get();
@@ -238,7 +240,7 @@ public class WireRod extends JavaPlugin implements Listener {
      */
     private void giveWirerod(Player player, int level) {
         val wirerod = getWirerod(level);
-        val handItem = Optional.of(player.getItemInHand());
+        val handItem = Optional.ofNullable(player.getItemInHand());
 
         player.setItemInHand(wirerod);
 
@@ -261,7 +263,7 @@ public class WireRod extends JavaPlugin implements Listener {
             return;
         }
 
-        val handItem = Optional.of(player.getItemInHand());
+        val handItem = Optional.ofNullable(player.getItemInHand());
 
         // Checks if the player has a item
         if (!handItem.isPresent()) {
@@ -317,7 +319,7 @@ public class WireRod extends JavaPlugin implements Listener {
             }
 
             // ひっかかっているのは自分なら、2ダメージ(1ハート)を与える
-            val caughtEntity = Optional.of(event.getCaught());
+            val caughtEntity = Optional.ofNullable(event.getCaught());
             if (caughtEntity.isPresent() && caughtEntity.get().equals(player)) {
                 player.damage(2F, player);
 
@@ -339,7 +341,7 @@ public class WireRod extends JavaPlugin implements Listener {
             // 針との距離で、飛び出す力を算出する
             val bonusRatio = config.getDistanceBonusRatio();
             val hookDistance = hookLoc.distance(baseLoc);
-            Double power = level * ((hookDistance / 30.0 * bonusRatio + 1.0)) / 2;
+            double power = level * ((hookDistance / 30.0 * bonusRatio + 1.0)) / 2;
 
             if (power > 10.0) {
                 power = 10.0;
@@ -364,7 +366,7 @@ public class WireRod extends JavaPlugin implements Listener {
      *
      * @param player プレイヤー
      * @param hook   釣り針
-     * @param size   取得する最大距離、140以上を指定しないこと
+     * @param range  取得する最大距離、140以上を指定しないこと
      * @return プレイヤーが向いている方向にあるブロックまたはLivingEntityのLocation、 取得できない場合はnullがかえされる
      */
     private static Location hookTargetBlockOrLivingEntity(Player player, FishHook hook, int range) {
@@ -378,18 +380,14 @@ public class WireRod extends JavaPlugin implements Listener {
 
         // FIXME: Stream.map() を使えばより賢く書けるはず 今は Stream.forEach()
         val targets = new ArrayList<Entity>();
-        orb.getNearbyEntities(halfrange, range, halfrange).stream().forEach(entity -> {
+        orb.getNearbyEntities(halfrange, range, halfrange).forEach(entity -> {
             if (entity instanceof LivingEntity && !player.equals(entity)) {
                 targets.add(entity);
                 return;
             }
 
             if (entity instanceof ComplexLivingEntity) {
-                ((ComplexLivingEntity) entity).getParts().stream().forEach(part -> {
-                    targets.add(part);
-                });
-
-                return;
+                targets.addAll(((ComplexLivingEntity) entity).getParts());
             }
         });
 
@@ -462,8 +460,8 @@ public class WireRod extends JavaPlugin implements Listener {
      * @param name プレイヤー名
      * @return プレイヤー
      */
-    public static Optional<Player> getPlayer(String name) {
-        return Optional.of(Bukkit.getPlayerExact(name));
+    private static Optional<Player> getPlayer(String name) {
+        return Optional.ofNullable(Bukkit.getPlayerExact(name));
     }
 
     /**
@@ -471,7 +469,7 @@ public class WireRod extends JavaPlugin implements Listener {
      *
      * @return
      */
-    protected File getJarFile() {
+    File getJarFile() {
         return instance.getFile();
     }
 }
