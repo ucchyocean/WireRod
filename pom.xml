@@ -3,7 +3,7 @@
     <modelVersion>4.0.0</modelVersion>
     <groupId>com.github.ucchyocean</groupId>
     <artifactId>WireRod</artifactId>
-    <version>4.0.0</version>
+    <version>4.0.1</version>
     <url>https://github.com/okocraft/WireRod</url>
     <description>Shooter is the magic battle item.</description>
     <properties>
