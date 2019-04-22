@@ -14,7 +14,7 @@ import java.util.Optional;
 
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
-
+import lombok.NonNull;
 import lombok.val;
 
 import com.google.common.primitives.Ints;
@@ -247,7 +247,7 @@ public class WireRod extends JavaPlugin implements Listener {
      * @param level レベル
      */
     private ItemStack getWirerod(int level) {
-        val wirerod = this.item.clone();
+        val wirerod = item.clone();
 
         if (level < 1) {
             level = 1;
@@ -268,15 +268,8 @@ public class WireRod extends JavaPlugin implements Listener {
      * @param player プレイヤー
      * @param level  レベル
      */
-    private void giveWirerod(Player player, int level) {
-        val wirerod = getWirerod(level);
-        val handItem = Optional.ofNullable(player.getItemInHand());
-
-        player.setItemInHand(wirerod);
-
-        handItem.ifPresent(item -> {
-            player.getInventory().addItem(item);
-        });
+    private void giveWirerod(@NonNull Player player, int level) {
+        player.getInventory().addItem(getWirerod(level));
     }
 
     /**
