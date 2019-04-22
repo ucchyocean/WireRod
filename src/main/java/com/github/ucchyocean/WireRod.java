@@ -12,9 +12,12 @@ import java.util.ArrayList;
 import java.util.Objects;
 import java.util.Optional;
 
-import com.google.common.primitives.Ints;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 
 import lombok.val;
+
+import com.google.common.primitives.Ints;
 
 import org.bukkit.Bukkit;
 import org.bukkit.ChatColor;
@@ -51,18 +54,34 @@ import org.bukkit.util.BlockIterator;
  */
 @SuppressWarnings("deprecation")
 public class WireRod extends JavaPlugin implements Listener {
+
+    /**
+     * Logger of this plugin
+     */
+    private final Logger log = LoggerFactory.getLogger("WireRod");
+
+    /**
+     * Instance of this plugin
+     */
+    private static WireRod instance;
+
+    /**
+     * Wirerod's name as the metadata
+     */
     private static final String NAME = "wirerod";
-    private static final String DISPLAY_NAME = NAME;
+
+    /**
+     * Wirerod's name as the display (Name in the game)
+     */
+    private static final String DISPLAY_NAME = "wirerod";
 
     private static final String PROTECT_FALL_META_NAME = "wirerodfallprotect";
-
-    static final int MAX_LEVEL = 20;
-
-    private static WireRod instance;
 
     private ItemStack item;
     private WireRodConfig config;
     private Optional<ShapedRecipe> recipe;
+
+    static final int MAX_LEVEL = 20;
 
     /**
      * プラグインが有効になったときに呼び出されるメソッド
@@ -70,6 +89,8 @@ public class WireRod extends JavaPlugin implements Listener {
      * @see org.bukkit.plugin.java.JavaPlugin#onEnable()
      */
     public void onEnable() {
+        log.info("Starting...");
+
         instance = this;
         config   = new WireRodConfig(this);
 
@@ -84,7 +105,16 @@ public class WireRod extends JavaPlugin implements Listener {
 
         if (config.isEnableCraft()) {
             makeRecipe();
+            log.info("Created recipe.");
         }
+
+        log.info("Enabled.");
+    }
+
+    @Override
+    public void onDisable() {
+        removeRecipe();
+        log.info("Disabled.");
     }
 
     /**
