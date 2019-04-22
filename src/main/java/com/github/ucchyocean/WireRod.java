@@ -9,7 +9,6 @@ package com.github.ucchyocean;
 
 import java.io.File;
 import java.util.ArrayList;
-import java.util.Objects;
 import java.util.Optional;
 
 import org.slf4j.Logger;
@@ -52,7 +51,6 @@ import org.bukkit.util.BlockIterator;
  *
  * @author ucchy
  */
-@SuppressWarnings("deprecation")
 public class WireRod extends JavaPlugin implements Listener {
 
     /**
@@ -75,6 +73,9 @@ public class WireRod extends JavaPlugin implements Listener {
      */
     private static final String DISPLAY_NAME = "wirerod";
 
+    /**
+     *  metadata for preventing falling damage
+     */
     private static final String PROTECT_FALL_META_NAME = "wirerodfallprotect";
 
     private ItemStack item;
@@ -83,11 +84,6 @@ public class WireRod extends JavaPlugin implements Listener {
 
     static final int MAX_LEVEL = 20;
 
-    /**
-     * プラグインが有効になったときに呼び出されるメソッド
-     *
-     * @see org.bukkit.plugin.java.JavaPlugin#onEnable()
-     */
     public void onEnable() {
         log.info("Starting...");
 
@@ -113,39 +109,35 @@ public class WireRod extends JavaPlugin implements Listener {
 
     @Override
     public void onDisable() {
+        // removeRecipe() がない場合、プラグインを再読込した場合に
+        // レシピの名前空間名が衝突して IllegalStateException が発生する可能性がある
         removeRecipe();
+
         log.info("Disabled.");
     }
 
-    /**
-     * コマンドが実行されたときに呼び出されるメソッド
-     *
-     * @see org.bukkit.plugin.java.JavaPlugin#onCommand(org.bukkit.command.CommandSender,
-     *      org.bukkit.command.Command, java.lang.String, java.lang.String[])
-     */
     @Override
     public boolean onCommand(CommandSender sender, Command command, String label, String[] args) {
         if (args.length <= 0) {
             return false;
         }
 
+        // wr IDENTIFIER
+        val identifier = args[0];
+
         // wr reload
-        if (args[0].equalsIgnoreCase("reload")) {
+        if (identifier.equalsIgnoreCase("reload")) {
             if (!sender.hasPermission("wirerod.reload")) {
                 sender.sendMessage(ChatColor.RED + "You don't have permission \"wirerod.reload\".");
                 return true;
             }
 
-            // reload config
             config.reloadConfig();
 
-            // NOTE: もうちょっとマシな書き方ない?
-            if (Objects.nonNull(recipe)) {
-                if (config.isEnableCraft()) {
-                    makeRecipe();
-                } else {
-                    removeRecipe();
-                }
+            if (config.isEnableCraft()) {
+                makeRecipe();
+            } else {
+                removeRecipe();
             }
 
             sender.sendMessage(ChatColor.GREEN + "WireRod configuration was reloaded!");
@@ -154,8 +146,8 @@ public class WireRod extends JavaPlugin implements Listener {
 
         }
 
-        // wr get
-        if (args[0].equalsIgnoreCase("get")) {
+        // wr get [level]
+        if (identifier.equalsIgnoreCase("get")) {
             if (!(sender instanceof Player)) {
                 sender.sendMessage(ChatColor.RED + "This command can only use in game.");
                 return true;
@@ -176,10 +168,15 @@ public class WireRod extends JavaPlugin implements Listener {
             return true;
         }
 
-        // wr give
-        if (args[0].equalsIgnoreCase("give") && args.length >= 2) {
+        // wr give <player> [level]
+        if (identifier.equalsIgnoreCase("give")) {
             if (!sender.hasPermission("wirerod.give")) {
                 sender.sendMessage(ChatColor.RED + "You don't have permission \"wirerod.give\".");
+                return true;
+            }
+
+            if (args.length < 2) {
+                sender.sendMessage(ChatColor.RED + "Insufficient arguments.");
                 return true;
             }
 
@@ -203,7 +200,7 @@ public class WireRod extends JavaPlugin implements Listener {
     }
 
     /**
-     * レシピを登録する
+     * ワイヤーロッドのクラフトレシピを登録する。
      */
     private void makeRecipe() {
         val key = new NamespacedKey(this, DISPLAY_NAME);
@@ -221,6 +218,9 @@ public class WireRod extends JavaPlugin implements Listener {
         getServer().addRecipe(register);
     }
 
+    /**
+     * ワイヤーロッドのクラフトレシピを削除する。
+     */
     private void removeRecipe() {
         val it = getServer().recipeIterator();
 
@@ -242,9 +242,9 @@ public class WireRod extends JavaPlugin implements Listener {
     }
 
     /**
-     * 指定したプレイヤーに、指定したレベルのWirerodを取得する
+     * プラグイン実装上のワイヤーロッドを取得する。
      *
-     * @param level レベル
+     * @param level ワイヤーロッドのレベル
      */
     private ItemStack getWirerod(int level) {
         val wirerod = item.clone();
@@ -263,13 +263,31 @@ public class WireRod extends JavaPlugin implements Listener {
     }
 
     /**
-     * 指定したプレイヤーに、指定したレベルのWirerodを与える
+     * 指定されたプレイヤーにワイヤーロッドを付与する。
      *
-     * @param player プレイヤー
-     * @param level  レベル
+     * @param player 付与対象のプレイヤー
+     * @param level  ワイヤーロッドのレベル
      */
     private void giveWirerod(@NonNull Player player, int level) {
         player.getInventory().addItem(getWirerod(level));
+    }
+
+    /**
+     * 指定されたアイテムがワイヤーロッドか判定する。
+     *
+     * @return ワイヤーロッドなら {@code true}, さもなくば {@code false}
+     */
+    private boolean isWirerod(ItemStack item) {
+        val meta = Optional.ofNullable(item.getItemMeta());
+
+        if (!meta.isPresent()) {
+            return false;
+        }
+
+        return item.getType() != Material.AIR ||
+               meta.get().hasDisplayName() ||
+               meta.get().getDisplayName().equals(DISPLAY_NAME) ||
+               item.containsEnchantment(Enchantment.OXYGEN);
     }
 
     /**
@@ -280,34 +298,33 @@ public class WireRod extends JavaPlugin implements Listener {
     @EventHandler
     public void onHook(PlayerFishEvent event) {
         val player = event.getPlayer();
-        val hook   = event.getHook();
 
         if (!player.hasPermission("wirerod.action")) {
             return;
         }
 
-        val handItem = Optional.ofNullable(player.getItemInHand());
+        val mainHandItem = player.getInventory().getItemInMainHand();
+        val offHandItem  = player.getInventory().getItemInOffHand();
 
-        // Checks if the player has a item
-        if (!handItem.isPresent()) {
+        // メインハンドもオフハンドも何も持っていないなら終了
+        if (mainHandItem.getType() == Material.AIR && offHandItem.getType() == Material.AIR) {
             return;
         }
 
-        val wirerod  = handItem.get();
-        val metaData = wirerod.getItemMeta();
+        // NOTE: val 使いたい...
+        ItemStack wirerod;
 
-        // Checks if the item is wirerod
-        if (wirerod.getType() == Material.AIR ||
-            !metaData.hasDisplayName() ||
-            !metaData.getDisplayName().equals(DISPLAY_NAME)) {
+        // メインハンドまたはオフハンドにワイヤーロッドがあればそれを使う
+        // どちらもワイヤーロッドでなければ終了
+        if (isWirerod(mainHandItem)) {
+            wirerod = mainHandItem;
+        } else if (isWirerod(offHandItem)) {
+            wirerod = offHandItem;
+        } else {
             return;
         }
 
-        // 水中呼吸エンチャントがついていないなら何もしない
-        if (!wirerod.containsEnchantment(Enchantment.OXYGEN)) {
-            return;
-        }
-
+        val hook  = event.getHook();
         val state = event.getState();
 
         if (state == State.FISHING) {
@@ -330,13 +347,11 @@ public class WireRod extends JavaPlugin implements Listener {
         }
 
         if (
+            // 針をひっぱるときの処理
             state == State.CAUGHT_ENTITY ||
             state == State.IN_GROUND ||
             state == State.FAILED_ATTEMPT
         ) {
-            // 針をひっぱるときの処理
-
-            // メタデータが入っていないなら無視する
             if (!hook.hasMetadata(NAME)) {
                 return;
             }
@@ -385,11 +400,12 @@ public class WireRod extends JavaPlugin implements Listener {
     }
 
     /**
-     * プレイヤーが向いている方向にあるブロックまたはLivingEntityを取得し、 釣り針をそこに移動する。
+     * プレイヤーが向いている方向にあるブロックまたはLivingEntityを取得し、釣り針をそこに移動する。
      *
      * @param player プレイヤー
      * @param hook   釣り針
      * @param range  取得する最大距離、140以上を指定しないこと
+     *
      * @return プレイヤーが向いている方向にあるブロックまたはLivingEntityのLocation、 取得できない場合はnullがかえされる
      */
     private static Location hookTargetBlockOrLivingEntity(Player player, FishHook hook, int range) {
@@ -438,7 +454,7 @@ public class WireRod extends JavaPlugin implements Listener {
                 if (block.getLocation().distanceSquared(entity.getLocation()) <= 4.0) {
                     // LivingEntityが見つかった、針を載せる
                     hook.teleport(location);
-                    entity.setPassenger(hook);
+                    entity.addPassenger(hook);
 
                     if (entity instanceof LivingEntity) {
                         ((LivingEntity) entity).damage(0F, player);
@@ -471,7 +487,6 @@ public class WireRod extends JavaPlugin implements Listener {
             event.getCause() == DamageCause.FALL &&
             event.getEntity().hasMetadata(PROTECT_FALL_META_NAME)
         ) {
-
             event.setCancelled(true);
             event.getEntity().removeMetadata(PROTECT_FALL_META_NAME, this);
         }
