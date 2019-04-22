@@ -52,3 +52,7 @@ buildNumber.properties
 .classpath
 .factorypath
 .project
+
+# IDEA
+.idea/
+WireRod.iml
