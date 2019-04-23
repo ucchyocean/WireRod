@@ -284,10 +284,23 @@ public class WireRod extends JavaPlugin implements Listener {
             return false;
         }
 
-        return item.getType() != Material.AIR ||
-               meta.get().hasDisplayName() ||
-               meta.get().getDisplayName().equals(DISPLAY_NAME) ||
-               item.containsEnchantment(Enchantment.OXYGEN);
+        if (item.getType() == Material.AIR) {
+            return false;
+        }
+
+        if (!meta.get().hasDisplayName()) {
+            return false;
+        }
+
+        if (!meta.get().getDisplayName().equals(DISPLAY_NAME)) {
+            return false;
+        }
+
+        if (!item.containsEnchantment(Enchantment.OXYGEN)) {
+            return false;
+        }
+
+        return true;
     }
 
     /**
@@ -314,12 +327,22 @@ public class WireRod extends JavaPlugin implements Listener {
         // NOTE: val 使いたい...
         ItemStack wirerod;
 
-        // メインハンドまたはオフハンドにワイヤーロッドがあればそれを使う
-        // どちらもワイヤーロッドでなければ終了
+        // メインハンドにワイヤーロッドがある
         if (isWirerod(mainHandItem)) {
             wirerod = mainHandItem;
+        // オフハンドにワイヤーロッドがある
         } else if (isWirerod(offHandItem)) {
-            wirerod = offHandItem;
+            // メインハンドが釣り竿で、その釣り竿がワイヤーロッドでないなら終了
+            if (mainHandItem.getType() == Material.FISHING_ROD) {
+                if (isWirerod(mainHandItem)) {
+                    wirerod = offHandItem;
+                } else {
+                    return;
+                }
+            // メインハンドが釣り竿以外ならオフハンドで発動する
+            } else {
+                wirerod = offHandItem;
+            }
         } else {
             return;
         }
