@@ -1,5 +1,5 @@
 name: ${project.name}
-main: com.github.ucchyocean.WireRod
+main: com.github.ucchyocean.wirerod.WireRod
 version: ${project.version}
 author: ucchy
 description: ${project.description}

@@ -8,8 +8,9 @@
 package com.github.ucchyocean.wirerod;
 
 import java.io.File;
-import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.Optional;
+import java.util.stream.Collectors;
 
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -74,7 +75,7 @@ public class WireRod extends JavaPlugin implements Listener {
     private static final String DISPLAY_NAME = "wirerod";
 
     /**
-     *  metadata for preventing falling damage
+     * metadata for preventing falling damage
      */
     private static final String PROTECT_FALL_META_NAME = "wirerodfallprotect";
 
@@ -88,7 +89,7 @@ public class WireRod extends JavaPlugin implements Listener {
         log.info("Starting...");
 
         instance = this;
-        config   = new WireRodConfig(this);
+        config = new WireRodConfig(this);
 
         getServer().getPluginManager().registerEvents(this, this);
 
@@ -205,9 +206,7 @@ public class WireRod extends JavaPlugin implements Listener {
     private void makeRecipe() {
         val key = new NamespacedKey(this, DISPLAY_NAME);
 
-        recipe = Optional.of(
-            new ShapedRecipe(key, getWirerod(config.getDefaultLevel()))
-        );
+        recipe = Optional.of(new ShapedRecipe(key, getWirerod(config.getDefaultLevel())));
 
         val register = recipe.get();
 
@@ -228,10 +227,7 @@ public class WireRod extends JavaPlugin implements Listener {
             val recipe = it.next().getResult();
             val meta = recipe.getItemMeta();
 
-            if (!recipe.hasItemMeta() ||
-                !meta.hasDisplayName() ||
-                !meta.getDisplayName().equals(DISPLAY_NAME)
-            ) {
+            if (!recipe.hasItemMeta() || !meta.hasDisplayName() || !meta.getDisplayName().equals(DISPLAY_NAME)) {
                 continue;
             }
 
@@ -310,19 +306,17 @@ public class WireRod extends JavaPlugin implements Listener {
      */
     @EventHandler
     public void onHook(PlayerFishEvent event) {
+
         val player = event.getPlayer();
 
         if (!player.hasPermission("wirerod.action")) {
+
             return;
         }
 
         val mainHandItem = player.getInventory().getItemInMainHand();
-        val offHandItem  = player.getInventory().getItemInOffHand();
 
-        // メインハンドもオフハンドも何も持っていないなら終了
-        if (mainHandItem.getType() == Material.AIR && offHandItem.getType() == Material.AIR) {
-            return;
-        }
+        val offHandItem = player.getInventory().getItemInOffHand();
 
         // NOTE: val 使いたい...
         ItemStack wirerod;
@@ -333,21 +327,16 @@ public class WireRod extends JavaPlugin implements Listener {
         // オフハンドにワイヤーロッドがある
         } else if (isWirerod(offHandItem)) {
             // メインハンドが釣り竿で、その釣り竿がワイヤーロッドでないなら終了
-            if (mainHandItem.getType() == Material.FISHING_ROD) {
-                if (isWirerod(mainHandItem)) {
-                    wirerod = offHandItem;
-                } else {
-                    return;
-                }
-            // メインハンドが釣り竿以外ならオフハンドで発動する
-            } else {
-                wirerod = offHandItem;
+            if (mainHandItem.getType() == Material.FISHING_ROD && !isWirerod(mainHandItem)) {
+                return;
             }
+            // メインハンドが釣り竿以外ならオフハンドで発動する
+            wirerod = offHandItem;
         } else {
             return;
         }
 
-        val hook  = event.getHook();
+        val hook = event.getHook();
         val state = event.getState();
 
         if (state == State.FISHING) {
@@ -369,12 +358,8 @@ public class WireRod extends JavaPlugin implements Listener {
             return;
         }
 
-        if (
+        else if (state != State.CAUGHT_FISH && state != State.BITE) {
             // 針をひっぱるときの処理
-            state == State.CAUGHT_ENTITY ||
-            state == State.IN_GROUND ||
-            state == State.FAILED_ATTEMPT
-        ) {
             if (!hook.hasMetadata(NAME)) {
                 return;
             }
@@ -383,21 +368,20 @@ public class WireRod extends JavaPlugin implements Listener {
             val caughtEntity = Optional.ofNullable(event.getCaught());
             if (caughtEntity.isPresent() && caughtEntity.get().equals(player)) {
                 player.damage(2F, player);
-
                 return;
             }
 
             val eLoc = player.getEyeLocation();
 
             // ロッドと、そのレベルを取得
-            val level = wirerod.containsEnchantment(Enchantment.OXYGEN) ?
-                        wirerod.getEnchantmentLevel(Enchantment.OXYGEN) :
-                        config.getDefaultLevel();
+            val level = wirerod.containsEnchantment(Enchantment.OXYGEN)
+                    ? wirerod.getEnchantmentLevel(Enchantment.OXYGEN)
+                    : config.getDefaultLevel();
 
             // 針との距離と方向を調べる
             val baseLoc = player.getLocation();
             val hookLoc = hook.getLocation();
-            val vector  = hook.getLocation().subtract(baseLoc).toVector().normalize();
+            val vector = hook.getLocation().subtract(baseLoc).toVector().normalize();
 
             // 針との距離で、飛び出す力を算出する
             val bonusRatio = config.getDistanceBonusRatio();
@@ -440,18 +424,12 @@ public class WireRod extends JavaPlugin implements Listener {
 
         val orb = center.getWorld().spawnEntity(center, EntityType.EXPERIENCE_ORB);
 
-        // FIXME: Stream.map() を使えばより賢く書けるはず 今は Stream.forEach()
-        val targets = new ArrayList<Entity>();
-        orb.getNearbyEntities(halfrange, range, halfrange).forEach(entity -> {
-            if (entity instanceof LivingEntity && !player.equals(entity)) {
-                targets.add(entity);
-                return;
-            }
-
-            if (entity instanceof ComplexLivingEntity) {
-                targets.addAll(((ComplexLivingEntity) entity).getParts());
-            }
-        });
+        val targets = orb.getNearbyEntities(halfrange, halfrange, halfrange).stream()
+                .filter(entity -> !(entity instanceof Player)).flatMap(entity -> {
+                    if (entity instanceof ComplexLivingEntity)
+                        return ((ComplexLivingEntity) entity).getParts().stream().map(part -> (Entity) part);
+                    return Arrays.asList(entity).stream();
+                }).collect(Collectors.toList());
 
         orb.remove();
 
@@ -492,7 +470,6 @@ public class WireRod extends JavaPlugin implements Listener {
             }
         }
 
-        // FIXME: Nullable
         return null;
     }
 
@@ -505,11 +482,8 @@ public class WireRod extends JavaPlugin implements Listener {
     public void onDamage(EntityDamageEvent event) {
         // プレイヤーの被ダメージイベントで、落下ダメージで、
         // ダメージ保護用のメタデータを持っているなら、ダメージから保護する
-        if (
-            event.getEntity() instanceof Player &&
-            event.getCause() == DamageCause.FALL &&
-            event.getEntity().hasMetadata(PROTECT_FALL_META_NAME)
-        ) {
+        if (event.getEntity() instanceof Player && event.getCause() == DamageCause.FALL
+                && event.getEntity().hasMetadata(PROTECT_FALL_META_NAME)) {
             event.setCancelled(true);
             event.getEntity().removeMetadata(PROTECT_FALL_META_NAME, this);
         }
